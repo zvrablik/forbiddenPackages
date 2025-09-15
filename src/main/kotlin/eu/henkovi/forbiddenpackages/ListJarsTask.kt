@@ -53,12 +53,76 @@ abstract class ListJarsTask : DefaultTask() {
                     val sizeInKB = jar.length() / 1024
                     println("  ${jar.name} (${sizeInKB} KB)")
                     println("    Path: ${jar.absolutePath}")
+
+                    // Extract and print classes and packages from JAR
+                    printJarContents(jar)
                 }
                 
                 println("\nTotal JARs in ${configuration.name}: ${jarFiles.size}")
             }
         } catch (e: Exception) {
             println("\nSkipping configuration '${configuration.name}': ${e.message}")
+        }
+    }
+
+    private fun printJarContents(jarFile: File) {
+        try {
+            JarFile(jarFile).use { jar ->
+                val packages = mutableSetOf<String>()
+                val classes = mutableSetOf<String>()
+
+                jar.entries().asSequence().forEach { entry ->
+                    if (!entry.isDirectory) {
+                        val entryName = entry.name
+
+                        // Process class files
+                        if (entryName.endsWith(".class") && !entryName.contains("$")) {
+                            // Convert path to class name (e.g., "com/example/MyClass.class" -> "com.example.MyClass")
+                            val className = entryName.removeSuffix(".class").replace('/', '.')
+                            classes.add(className)
+
+                            // Extract package name
+                            val packageName = className.substringBeforeLast('.', "")
+                            if (packageName.isNotEmpty()) {
+                                packages.add(packageName)
+                            }
+                        }
+
+                        // Also collect packages from directory structure
+                        val pathParts = entryName.split('/')
+                        if (pathParts.size > 1) {
+                            for (i in 1 until pathParts.size) {
+                                val packagePath = pathParts.subList(0, i).joinToString(".")
+                                if (packagePath.isNotEmpty() && packagePath.all { it.isLetter() || it == '.' }) {
+                                    packages.add(packagePath)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Print packages first
+                if (packages.isNotEmpty()) {
+                    println("    Packages:")
+                    packages.sorted().forEach { pkg ->
+                        println("      $pkg")
+                    }
+                }
+
+                // Print classes
+                if (classes.isNotEmpty()) {
+                    println("    Classes:")
+                    classes.sorted().forEach { cls ->
+                        println("      $cls")
+                    }
+                }
+
+                if (packages.isEmpty() && classes.isEmpty()) {
+                    println("    No Java classes found in this JAR")
+                }
+            }
+        } catch (e: Exception) {
+            println("    Error reading JAR contents: ${e.message}")
         }
     }
 }
