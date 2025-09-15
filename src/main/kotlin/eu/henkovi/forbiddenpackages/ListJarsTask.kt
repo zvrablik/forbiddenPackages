@@ -1,6 +1,7 @@
 package eu.henkovi.forbiddenpackages
 
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.tasks.Input
@@ -52,6 +53,12 @@ abstract class ListJarsTask : DefaultTask() {
         // Print summary of forbidden items at the end
         if (prefixes.isNotEmpty() && (allForbiddenClasses.isNotEmpty() || allForbiddenPackages.isNotEmpty())) {
             printForbiddenSummary(prefixes, allForbiddenPackages, allForbiddenClasses)
+
+            // Fail the build if forbidden items are found
+            throw GradleException(
+                "Build failed: Found ${allForbiddenPackages.size} forbidden packages and ${allForbiddenClasses.size} forbidden classes. " +
+                "Remove these dependencies or update your forbidden prefixes configuration."
+            )
         }
     }
     
