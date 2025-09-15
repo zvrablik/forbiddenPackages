@@ -13,7 +13,9 @@ class ForbiddenPackagesPlugin : Plugin<Project> {
             task.forbiddenPackages.set(extension.forbiddenPackages)
         }
         
-        project.tasks.register("listJars", ListJarsTask::class.java)
+        project.tasks.register("listJars", ListJarsTask::class.java) { task ->
+            task.forbiddenPrefixes.set(extension.forbiddenPrefixes)
+        }
         
         project.logger.info("Forbidden Packages Plugin applied to project: ${project.name}")
     }
