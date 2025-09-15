@@ -1,0 +1,6 @@
+.gradle
+.idea
+*.out
+.claude
+build
+*.out
