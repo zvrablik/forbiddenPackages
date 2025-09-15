@@ -15,16 +15,21 @@ abstract class ListJarsTask : DefaultTask() {
     @get:Input
     abstract val forbiddenPrefixes: ListProperty<String>
 
+    @get:Input
+    abstract val exceptionPrefixes: ListProperty<String>
+
     init {
         description = "Lists all JAR dependencies of the project"
         group = "help"
         forbiddenPrefixes.convention(emptyList())
+        exceptionPrefixes.convention(emptyList())
     }
     
     @TaskAction
     fun execute() {
         val project = project
         val prefixes = forbiddenPrefixes.get()
+        val exceptions = exceptionPrefixes.get()
         val allForbiddenClasses = mutableSetOf<String>()
         val allForbiddenPackages = mutableSetOf<String>()
 
@@ -45,14 +50,14 @@ abstract class ListJarsTask : DefaultTask() {
         }
 
         configurations.forEach { configuration ->
-            val (forbiddenClasses, forbiddenPackages) = listJarsInConfiguration(configuration, prefixes)
+            val (forbiddenClasses, forbiddenPackages) = listJarsInConfiguration(configuration, prefixes, exceptions)
             allForbiddenClasses.addAll(forbiddenClasses)
             allForbiddenPackages.addAll(forbiddenPackages)
         }
 
         // Print summary of forbidden items at the end
         if (prefixes.isNotEmpty() && (allForbiddenClasses.isNotEmpty() || allForbiddenPackages.isNotEmpty())) {
-            printForbiddenSummary(prefixes, allForbiddenPackages, allForbiddenClasses)
+            printForbiddenSummary(prefixes, exceptions, allForbiddenPackages, allForbiddenClasses)
 
             // Fail the build if forbidden items are found
             throw GradleException(
@@ -62,7 +67,7 @@ abstract class ListJarsTask : DefaultTask() {
         }
     }
     
-    private fun listJarsInConfiguration(configuration: Configuration, forbiddenPrefixes: List<String>): Pair<Set<String>, Set<String>> {
+    private fun listJarsInConfiguration(configuration: Configuration, forbiddenPrefixes: List<String>, exceptionPrefixes: List<String>): Pair<Set<String>, Set<String>> {
         val configForbiddenClasses = mutableSetOf<String>()
         val configForbiddenPackages = mutableSetOf<String>()
 
@@ -81,7 +86,7 @@ abstract class ListJarsTask : DefaultTask() {
                     println("    Path: ${jar.absolutePath}")
 
                     // Extract and print classes and packages from JAR
-                    val (jarForbiddenClasses, jarForbiddenPackages) = printJarContents(jar, forbiddenPrefixes)
+                    val (jarForbiddenClasses, jarForbiddenPackages) = printJarContents(jar, forbiddenPrefixes, exceptionPrefixes)
                     configForbiddenClasses.addAll(jarForbiddenClasses)
                     configForbiddenPackages.addAll(jarForbiddenPackages)
                 }
@@ -95,7 +100,7 @@ abstract class ListJarsTask : DefaultTask() {
         return Pair(configForbiddenClasses, configForbiddenPackages)
     }
 
-    private fun printJarContents(jarFile: File, forbiddenPrefixes: List<String>): Pair<Set<String>, Set<String>> {
+    private fun printJarContents(jarFile: File, forbiddenPrefixes: List<String>, exceptionPrefixes: List<String>): Pair<Set<String>, Set<String>> {
         val jarForbiddenClasses = mutableSetOf<String>()
         val jarForbiddenPackages = mutableSetOf<String>()
 
@@ -114,11 +119,9 @@ abstract class ListJarsTask : DefaultTask() {
                             val className = entryName.removeSuffix(".class").replace('/', '.')
                             classes.add(className)
 
-                            // Check if class matches forbidden prefixes
-                            forbiddenPrefixes.forEach { prefix ->
-                                if (className.startsWith(prefix)) {
-                                    jarForbiddenClasses.add(className)
-                                }
+                            // Check if class matches forbidden prefixes but not exception prefixes
+                            if (isForbiddenButNotException(className, forbiddenPrefixes, exceptionPrefixes)) {
+                                jarForbiddenClasses.add(className)
                             }
 
                             // Extract package name
@@ -126,11 +129,9 @@ abstract class ListJarsTask : DefaultTask() {
                             if (packageName.isNotEmpty()) {
                                 packages.add(packageName)
 
-                                // Check if package matches forbidden prefixes
-                                forbiddenPrefixes.forEach { prefix ->
-                                    if (packageName.startsWith(prefix)) {
-                                        jarForbiddenPackages.add(packageName)
-                                    }
+                                // Check if package matches forbidden prefixes but not exception prefixes
+                                if (isForbiddenButNotException(packageName, forbiddenPrefixes, exceptionPrefixes)) {
+                                    jarForbiddenPackages.add(packageName)
                                 }
                             }
                         }
@@ -143,11 +144,9 @@ abstract class ListJarsTask : DefaultTask() {
                                 if (packagePath.isNotEmpty() && packagePath.all { it.isLetter() || it == '.' }) {
                                     packages.add(packagePath)
 
-                                    // Check if package matches forbidden prefixes
-                                    forbiddenPrefixes.forEach { prefix ->
-                                        if (packagePath.startsWith(prefix)) {
-                                            jarForbiddenPackages.add(packagePath)
-                                        }
+                                    // Check if package matches forbidden prefixes but not exception prefixes
+                                    if (isForbiddenButNotException(packagePath, forbiddenPrefixes, exceptionPrefixes)) {
+                                        jarForbiddenPackages.add(packagePath)
                                     }
                                 }
                             }
@@ -182,7 +181,21 @@ abstract class ListJarsTask : DefaultTask() {
         return Pair(jarForbiddenClasses, jarForbiddenPackages)
     }
 
-    private fun printForbiddenSummary(forbiddenPrefixes: List<String>, forbiddenPackages: Set<String>, forbiddenClasses: Set<String>) {
+    private fun isForbiddenButNotException(item: String, forbiddenPrefixes: List<String>, exceptionPrefixes: List<String>): Boolean {
+        // Check if item matches any forbidden prefix
+        val isForbidden = forbiddenPrefixes.any { prefix -> item.startsWith(prefix) }
+
+        if (!isForbidden) {
+            return false
+        }
+
+        // Check if item matches any exception prefix (exceptions override forbidden)
+        val isException = exceptionPrefixes.any { prefix -> item.startsWith(prefix) }
+
+        return !isException
+    }
+
+    private fun printForbiddenSummary(forbiddenPrefixes: List<String>, exceptionPrefixes: List<String>, forbiddenPackages: Set<String>, forbiddenClasses: Set<String>) {
         println("\n" + "=".repeat(80))
         println("FORBIDDEN ITEMS SUMMARY")
         println("=".repeat(80))
@@ -192,22 +205,29 @@ abstract class ListJarsTask : DefaultTask() {
             println("  - $prefix")
         }
 
+        if (exceptionPrefixes.isNotEmpty()) {
+            println("\nException prefixes configured (these override forbidden prefixes):")
+            exceptionPrefixes.forEach { prefix ->
+                println("  - $prefix")
+            }
+        }
+
         if (forbiddenPackages.isNotEmpty()) {
-            println("\nPackages found with forbidden prefixes (${forbiddenPackages.size} total):")
+            println("\nPackages found with forbidden prefixes (after applying exceptions) (${forbiddenPackages.size} total):")
             forbiddenPackages.sorted().forEach { pkg ->
                 println("  $pkg")
             }
         }
 
         if (forbiddenClasses.isNotEmpty()) {
-            println("\nClasses found with forbidden prefixes (${forbiddenClasses.size} total):")
+            println("\nClasses found with forbidden prefixes (after applying exceptions) (${forbiddenClasses.size} total):")
             forbiddenClasses.sorted().forEach { cls ->
                 println("  $cls")
             }
         }
 
         if (forbiddenPackages.isEmpty() && forbiddenClasses.isEmpty()) {
-            println("\nNo packages or classes found with forbidden prefixes.")
+            println("\nNo packages or classes found with forbidden prefixes after applying exceptions.")
         } else {
             println("\nWARNING: Found ${forbiddenPackages.size} forbidden packages and ${forbiddenClasses.size} forbidden classes!")
         }
