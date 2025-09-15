@@ -10,7 +10,7 @@ import java.io.File
 import java.util.jar.JarFile
 import java.util.zip.ZipEntry
 
-abstract class ListJarsTask : DefaultTask() {
+abstract class ForbiddenPackagesInJarsTask : DefaultTask() {
 
     @get:Input
     abstract val forbiddenPrefixes: ListProperty<String>

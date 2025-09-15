@@ -13,7 +13,7 @@ class ForbiddenPackagesPlugin : Plugin<Project> {
             task.forbiddenPackages.set(extension.forbiddenPackages)
         }
         
-        project.tasks.register("forbiddenPackagesInJars", ListJarsTask::class.java) { task ->
+        project.tasks.register("forbiddenPackagesInJars", ForbiddenPackagesInJarsTask::class.java) { task ->
             task.forbiddenPrefixes.set(extension.forbiddenPrefixes)
             task.exceptionPrefixes.set(extension.exceptionPrefixes)
         }
