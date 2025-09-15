@@ -18,13 +18,20 @@ abstract class ForbiddenPackagesTask : DefaultTask() {
     fun execute() {
         val packages = forbiddenPackages.get()
         if (packages.isEmpty()) {
-            println("No forbidden packages configured")
+            logger.info("No forbidden packages configured.")
             return
         }
-        
-        println("Checking for forbidden packages: ${packages.joinToString(", ")}")
-        
+
+        logger.lifecycle("Checking for forbidden packages: ${packages.joinToString(", ")}")
+
+        if (logger.isInfoEnabled) {
+            logger.info("Configured forbidden packages:")
+            packages.sorted().forEach { pkg ->
+                logger.info("  - $pkg")
+            }
+        }
+
         // TODO: Implement actual package checking logic
-        println("Package checking completed")
+        logger.info("Package checking completed. Use forbiddenPackagesInJars or forbiddenReferences tasks for actual dependency analysis.")
     }
 }

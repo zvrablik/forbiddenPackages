@@ -62,7 +62,7 @@ abstract class ForbiddenReferencesTask : DefaultTask() {
             logViolationSummary(prefixes, exceptions, allViolations, violationDetails)
             throw GradleException(
                 "Build failed: Found forbidden package references in ${allViolations.values.sumOf { it.size }} classes across ${allViolations.size} JAR files. " +
-                "Remove these dependencies or update your forbidden prefixes configuration."
+                "Remove these dependencies or update your forbidden prefixes configuration. Run gradlew with --info to get more details."
             )
         } else {
             logger.info("No forbidden package references found in bytecode.")
@@ -255,12 +255,12 @@ abstract class ForbiddenReferencesTask : DefaultTask() {
             }
         }
 
-        logger.warn("Found forbidden package references in ${allViolations.values.sumOf { it.size }} classes across ${allViolations.size} JAR files!")
+        logger.warn("Found forbidden package references in ${allViolations.values.sumOf { it.size }} classes across ${allViolations.size} JAR files! Use info log level to see complete details.")
 
-        if (logger.isDebugEnabled) {
-            logger.debug("Complete violation details:")
+        if (logger.isInfoEnabled) {
+            logger.info("Complete violation details:")
             violationDetails.forEach { (className, refs) ->
-                logger.debug("  $className references: ${refs.sorted().joinToString(", ")}")
+                logger.info("  $className references: ${refs.sorted().joinToString(", ")}")
             }
         }
     }

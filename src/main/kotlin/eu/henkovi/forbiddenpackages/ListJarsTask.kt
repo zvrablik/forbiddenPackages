@@ -164,24 +164,24 @@ abstract class ListJarsTask : DefaultTask() {
                     }
                 }
 
-                // Log detailed package and class information at debug level
-                if (logger.isDebugEnabled) {
+                // Log detailed package and class information at info level
+                if (logger.isInfoEnabled) {
                     if (packages.isNotEmpty()) {
-                        logger.debug("    Packages in ${jarFile.name}:")
+                        logger.info("    Packages in ${jarFile.name}:")
                         packages.sorted().forEach { pkg ->
-                            logger.debug("      $pkg")
+                            logger.info("      $pkg")
                         }
                     }
 
                     if (classes.isNotEmpty()) {
-                        logger.debug("    Classes in ${jarFile.name}:")
+                        logger.info("    Classes in ${jarFile.name}:")
                         classes.sorted().forEach { cls ->
-                            logger.debug("      $cls")
+                            logger.info("      $cls")
                         }
                     }
 
                     if (packages.isEmpty() && classes.isEmpty()) {
-                        logger.debug("    No Java classes found in ${jarFile.name}")
+                        logger.info("    No Java classes found in ${jarFile.name}")
                     }
                 }
             }
@@ -226,21 +226,21 @@ abstract class ListJarsTask : DefaultTask() {
         }
 
         // Summary counts at warn level
-        logger.warn("Found ${forbiddenPackages.size} forbidden packages and ${forbiddenClasses.size} forbidden classes! Used debug log level to see details.")
+        logger.warn("Found ${forbiddenPackages.size} forbidden packages and ${forbiddenClasses.size} forbidden classes! Run gradlew with --info to get more details.")
 
-        // Detailed lists at debug level
-        if (logger.isDebugEnabled) {
+        // Detailed lists at info level
+        if (logger.isInfoEnabled) {
             if (forbiddenPackages.isNotEmpty()) {
-                logger.debug("Forbidden packages (${forbiddenPackages.size} total):")
+                logger.info("Forbidden packages (${forbiddenPackages.size} total):")
                 forbiddenPackages.sorted().forEach { pkg ->
-                    logger.debug("  $pkg")
+                    logger.info("  $pkg")
                 }
             }
 
             if (forbiddenClasses.isNotEmpty()) {
-                logger.debug("Forbidden classes (${forbiddenClasses.size} total):")
+                logger.info("Forbidden classes (${forbiddenClasses.size} total):")
                 forbiddenClasses.sorted().forEach { cls ->
-                    logger.debug("  $cls")
+                    logger.info("  $cls")
                 }
             }
         }
