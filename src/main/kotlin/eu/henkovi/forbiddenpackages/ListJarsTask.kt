@@ -32,9 +32,9 @@ abstract class ListJarsTask : DefaultTask() {
         val exceptions = exceptionPrefixes.get()
         val allForbiddenClasses = mutableSetOf<String>()
         val allForbiddenPackages = mutableSetOf<String>()
+        val dependenciesWithForbidden = mutableMapOf<String, Set<String>>()
 
-        println("JAR Dependencies for project: ${project.name}")
-        println("=".repeat(50))
+        logger.debug("Analyzing JAR dependencies for project: ${project.name}")
 
         val configurations = project.configurations.filter { config ->
             config.isCanBeResolved &&
@@ -45,31 +45,39 @@ abstract class ListJarsTask : DefaultTask() {
         }
 
         if (configurations.isEmpty()) {
-            println("No resolvable configurations found.")
+            logger.warn("No resolvable configurations found.")
             return
         }
 
         configurations.forEach { configuration ->
-            val (forbiddenClasses, forbiddenPackages) = listJarsInConfiguration(configuration, prefixes, exceptions)
+            val (forbiddenClasses, forbiddenPackages, jarForbiddenMap) = listJarsInConfiguration(configuration, prefixes, exceptions)
             allForbiddenClasses.addAll(forbiddenClasses)
             allForbiddenPackages.addAll(forbiddenPackages)
+
+            // Merge jar forbidden mappings
+            jarForbiddenMap.forEach { (jar, forbidden) ->
+                dependenciesWithForbidden.merge(jar, forbidden) { existing, new -> existing + new }
+            }
         }
 
-        // Print summary of forbidden items at the end
+        // Log forbidden violations and affected dependencies
         if (prefixes.isNotEmpty() && (allForbiddenClasses.isNotEmpty() || allForbiddenPackages.isNotEmpty())) {
-            printForbiddenSummary(prefixes, exceptions, allForbiddenPackages, allForbiddenClasses)
+            logForbiddenSummary(prefixes, exceptions, allForbiddenPackages, allForbiddenClasses, dependenciesWithForbidden)
 
             // Fail the build if forbidden items are found
             throw GradleException(
                 "Build failed: Found ${allForbiddenPackages.size} forbidden packages and ${allForbiddenClasses.size} forbidden classes. " +
                 "Remove these dependencies or update your forbidden prefixes configuration."
             )
+        } else {
+            logger.info("No forbidden packages or classes found in dependencies.")
         }
     }
     
-    private fun listJarsInConfiguration(configuration: Configuration, forbiddenPrefixes: List<String>, exceptionPrefixes: List<String>): Pair<Set<String>, Set<String>> {
+    private fun listJarsInConfiguration(configuration: Configuration, forbiddenPrefixes: List<String>, exceptionPrefixes: List<String>): Triple<Set<String>, Set<String>, Map<String, Set<String>>> {
         val configForbiddenClasses = mutableSetOf<String>()
         val configForbiddenPackages = mutableSetOf<String>()
+        val jarForbiddenMap = mutableMapOf<String, Set<String>>()
 
         try {
             val jarFiles = configuration.resolvedConfiguration.files.filter {
@@ -77,30 +85,32 @@ abstract class ListJarsTask : DefaultTask() {
             }
 
             if (jarFiles.isNotEmpty()) {
-                println("\nConfiguration: ${configuration.name}")
-                println("-".repeat(30))
+                logger.debug("Configuration: ${configuration.name}")
 
                 jarFiles.sortedBy { it.name }.forEach { jar ->
                     val sizeInKB = jar.length() / 1024
-                    println("  ${jar.name} (${sizeInKB} KB)")
-                    println("    Path: ${jar.absolutePath}")
+                    logger.debug("  ${jar.name} (${sizeInKB} KB) - Path: ${jar.absolutePath}")
 
-                    // Extract and print classes and packages from JAR
-                    val (jarForbiddenClasses, jarForbiddenPackages) = printJarContents(jar, forbiddenPrefixes, exceptionPrefixes)
+                    // Extract classes and packages from JAR
+                    val (jarForbiddenClasses, jarForbiddenPackages) = analyzeJarContents(jar, forbiddenPrefixes, exceptionPrefixes)
                     configForbiddenClasses.addAll(jarForbiddenClasses)
                     configForbiddenPackages.addAll(jarForbiddenPackages)
+
+                    if (jarForbiddenClasses.isNotEmpty() || jarForbiddenPackages.isNotEmpty()) {
+                        jarForbiddenMap[jar.name] = jarForbiddenClasses + jarForbiddenPackages
+                    }
                 }
 
-                println("\nTotal JARs in ${configuration.name}: ${jarFiles.size}")
+                logger.debug("Total JARs in ${configuration.name}: ${jarFiles.size}")
             }
         } catch (e: Exception) {
-            println("\nSkipping configuration '${configuration.name}': ${e.message}")
+            logger.warn("Skipping configuration '${configuration.name}': ${e.message}")
         }
 
-        return Pair(configForbiddenClasses, configForbiddenPackages)
+        return Triple(configForbiddenClasses, configForbiddenPackages, jarForbiddenMap)
     }
 
-    private fun printJarContents(jarFile: File, forbiddenPrefixes: List<String>, exceptionPrefixes: List<String>): Pair<Set<String>, Set<String>> {
+    private fun analyzeJarContents(jarFile: File, forbiddenPrefixes: List<String>, exceptionPrefixes: List<String>): Pair<Set<String>, Set<String>> {
         val jarForbiddenClasses = mutableSetOf<String>()
         val jarForbiddenPackages = mutableSetOf<String>()
 
@@ -154,28 +164,29 @@ abstract class ListJarsTask : DefaultTask() {
                     }
                 }
 
-                // Print packages first
-                if (packages.isNotEmpty()) {
-                    println("    Packages:")
-                    packages.sorted().forEach { pkg ->
-                        println("      $pkg")
+                // Log detailed package and class information at debug level
+                if (logger.isDebugEnabled) {
+                    if (packages.isNotEmpty()) {
+                        logger.debug("    Packages in ${jarFile.name}:")
+                        packages.sorted().forEach { pkg ->
+                            logger.debug("      $pkg")
+                        }
                     }
-                }
 
-                // Print classes
-                if (classes.isNotEmpty()) {
-                    println("    Classes:")
-                    classes.sorted().forEach { cls ->
-                        println("      $cls")
+                    if (classes.isNotEmpty()) {
+                        logger.debug("    Classes in ${jarFile.name}:")
+                        classes.sorted().forEach { cls ->
+                            logger.debug("      $cls")
+                        }
                     }
-                }
 
-                if (packages.isEmpty() && classes.isEmpty()) {
-                    println("    No Java classes found in this JAR")
+                    if (packages.isEmpty() && classes.isEmpty()) {
+                        logger.debug("    No Java classes found in ${jarFile.name}")
+                    }
                 }
             }
         } catch (e: Exception) {
-            println("    Error reading JAR contents: ${e.message}")
+            logger.warn("Error reading JAR contents from ${jarFile.name}: ${e.message}")
         }
 
         return Pair(jarForbiddenClasses, jarForbiddenPackages)
@@ -195,43 +206,43 @@ abstract class ListJarsTask : DefaultTask() {
         return !isException
     }
 
-    private fun printForbiddenSummary(forbiddenPrefixes: List<String>, exceptionPrefixes: List<String>, forbiddenPackages: Set<String>, forbiddenClasses: Set<String>) {
-        println("\n" + "=".repeat(80))
-        println("FORBIDDEN ITEMS SUMMARY")
-        println("=".repeat(80))
+    private fun logForbiddenSummary(forbiddenPrefixes: List<String>, exceptionPrefixes: List<String>, forbiddenPackages: Set<String>, forbiddenClasses: Set<String>, dependenciesWithForbidden: Map<String, Set<String>>) {
 
-        println("\nForbidden prefixes configured:")
-        forbiddenPrefixes.forEach { prefix ->
-            println("  - $prefix")
-        }
+        // Log configuration at info level
+        logger.lifecycle("FORBIDDEN PACKAGES VIOLATION DETECTED")
+        logger.lifecycle("Forbidden prefixes: ${forbiddenPrefixes.joinToString(", ")}")
 
         if (exceptionPrefixes.isNotEmpty()) {
-            println("\nException prefixes configured (these override forbidden prefixes):")
-            exceptionPrefixes.forEach { prefix ->
-                println("  - $prefix")
+            logger.lifecycle("Exception prefixes: ${exceptionPrefixes.joinToString(", ")}")
+        }
+
+        // Log affected dependencies at warn level (shown by default)
+        if (dependenciesWithForbidden.isNotEmpty()) {
+            logger.warn("Dependencies containing forbidden packages/classes:")
+            dependenciesWithForbidden.forEach { (jar, forbidden) ->
+                logger.warn("  - ${jar}: ${forbidden.size} violations")
+                logger.info("    Violations in ${jar}: ${forbidden.sorted().take(5).joinToString(", ")}${if (forbidden.size > 5) "..." else ""}")
             }
         }
 
-        if (forbiddenPackages.isNotEmpty()) {
-            println("\nPackages found with forbidden prefixes (after applying exceptions) (${forbiddenPackages.size} total):")
-            forbiddenPackages.sorted().forEach { pkg ->
-                println("  $pkg")
+        // Summary counts at warn level
+        logger.warn("Found ${forbiddenPackages.size} forbidden packages and ${forbiddenClasses.size} forbidden classes! Used debug log level to see details.")
+
+        // Detailed lists at debug level
+        if (logger.isDebugEnabled) {
+            if (forbiddenPackages.isNotEmpty()) {
+                logger.debug("Forbidden packages (${forbiddenPackages.size} total):")
+                forbiddenPackages.sorted().forEach { pkg ->
+                    logger.debug("  $pkg")
+                }
+            }
+
+            if (forbiddenClasses.isNotEmpty()) {
+                logger.debug("Forbidden classes (${forbiddenClasses.size} total):")
+                forbiddenClasses.sorted().forEach { cls ->
+                    logger.debug("  $cls")
+                }
             }
         }
-
-        if (forbiddenClasses.isNotEmpty()) {
-            println("\nClasses found with forbidden prefixes (after applying exceptions) (${forbiddenClasses.size} total):")
-            forbiddenClasses.sorted().forEach { cls ->
-                println("  $cls")
-            }
-        }
-
-        if (forbiddenPackages.isEmpty() && forbiddenClasses.isEmpty()) {
-            println("\nNo packages or classes found with forbidden prefixes after applying exceptions.")
-        } else {
-            println("\nWARNING: Found ${forbiddenPackages.size} forbidden packages and ${forbiddenClasses.size} forbidden classes!")
-        }
-
-        println("=".repeat(80))
     }
 }
