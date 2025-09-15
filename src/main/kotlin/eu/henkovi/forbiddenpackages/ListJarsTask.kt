@@ -19,8 +19,8 @@ abstract class ListJarsTask : DefaultTask() {
     abstract val exceptionPrefixes: ListProperty<String>
 
     init {
-        description = "Lists all JAR dependencies of the project"
-        group = "help"
+        description = "Checks JAR dependencies for forbidden packages and classes"
+        group = "verification"
         forbiddenPrefixes.convention(emptyList())
         exceptionPrefixes.convention(emptyList())
     }
