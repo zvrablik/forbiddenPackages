@@ -17,6 +17,11 @@ class ForbiddenPackagesPlugin : Plugin<Project> {
             task.forbiddenPrefixes.set(extension.forbiddenPrefixes)
             task.exceptionPrefixes.set(extension.exceptionPrefixes)
         }
+
+        project.tasks.register("forbiddenReferences", ForbiddenReferencesTask::class.java) { task ->
+            task.forbiddenPrefixes.set(extension.forbiddenPrefixes)
+            task.exceptionPrefixes.set(extension.exceptionPrefixes)
+        }
         
         project.logger.info("Forbidden Packages Plugin applied to project: ${project.name}")
     }
