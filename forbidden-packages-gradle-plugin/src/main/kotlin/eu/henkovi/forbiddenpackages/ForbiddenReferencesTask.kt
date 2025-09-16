@@ -18,11 +18,15 @@ abstract class ForbiddenReferencesTask : DefaultTask() {
     @get:Input
     abstract val exceptionPrefixes: ListProperty<String>
 
+    @get:Input
+    abstract val jarExceptions: ListProperty<String>
+
     init {
         description = "Analyzes bytecode to find actual usage of forbidden packages in class references and imports"
         group = "verification"
         forbiddenPrefixes.convention(emptyList())
         exceptionPrefixes.convention(emptyList())
+        jarExceptions.convention(emptyList())
     }
 
     @TaskAction
@@ -30,6 +34,7 @@ abstract class ForbiddenReferencesTask : DefaultTask() {
         val project = project
         val prefixes = forbiddenPrefixes.get()
         val exceptions = exceptionPrefixes.get()
+        val jarExceptionsList = jarExceptions.get()
 
         logger.lifecycle("Analyzing bytecode references for forbidden packages in project: ${project.name}")
 
@@ -55,7 +60,7 @@ abstract class ForbiddenReferencesTask : DefaultTask() {
         val violationDetails = mutableMapOf<String, MutableSet<String>>() // class -> set of forbidden references
 
         configurations.forEach { configuration ->
-            analyzeConfiguration(configuration, prefixes, exceptions, allViolations, violationDetails)
+            analyzeConfiguration(configuration, prefixes, exceptions, jarExceptionsList, allViolations, violationDetails)
         }
 
         if (allViolations.isNotEmpty()) {
@@ -73,6 +78,7 @@ abstract class ForbiddenReferencesTask : DefaultTask() {
         configuration: Configuration,
         forbiddenPrefixes: List<String>,
         exceptionPrefixes: List<String>,
+        jarExceptions: List<String>,
         allViolations: MutableMap<String, MutableSet<String>>,
         violationDetails: MutableMap<String, MutableSet<String>>
     ) {
@@ -84,6 +90,12 @@ abstract class ForbiddenReferencesTask : DefaultTask() {
             logger.debug("Analyzing configuration: ${configuration.name} with ${jarFiles.size} JAR files")
 
             jarFiles.forEach { jar ->
+                // Check if this JAR should be skipped due to jar exceptions
+                if (isJarExcepted(jar.name, jarExceptions)) {
+                    logger.debug("Skipping ${jar.name} due to jar exceptions")
+                    return@forEach
+                }
+
                 val jarViolations = analyzeJarBytecode(jar, forbiddenPrefixes, exceptionPrefixes, violationDetails)
                 if (jarViolations.isNotEmpty()) {
                     allViolations[jar.name] = jarViolations
@@ -262,6 +274,15 @@ abstract class ForbiddenReferencesTask : DefaultTask() {
             violationDetails.forEach { (className, refs) ->
                 logger.info("  $className → ${refs.sorted().joinToString(", ")}")
             }
+        }
+    }
+
+    private fun isJarExcepted(jarName: String, jarExceptions: List<String>): Boolean {
+        return jarExceptions.any { exception ->
+            // Support both exact matches and name-without-version matches
+            jarName == exception || jarName.startsWith("$exception-") ||
+            jarName.removeSuffix(".jar") == exception ||
+            jarName.removeSuffix(".jar").substringBefore("-") == exception
         }
     }
 }

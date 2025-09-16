@@ -14,16 +14,21 @@ abstract class CheckDuplicateClassesTask : DefaultTask() {
     @get:Input
     abstract val duplicateClassExceptions: ListProperty<String>
 
+    @get:Input
+    abstract val jarExceptions: ListProperty<String>
+
     init {
         description = "Checks for duplicate classes across different JAR files"
         group = "verification"
         duplicateClassExceptions.convention(emptyList())
+        jarExceptions.convention(emptyList())
     }
 
     @TaskAction
     fun execute() {
         val project = project
         val configuredExceptions = duplicateClassExceptions.get()
+        val jarExceptionsList = jarExceptions.get()
 
         // Default exceptions for common duplicate classes
         val defaultExceptions = listOf(
@@ -60,7 +65,7 @@ abstract class CheckDuplicateClassesTask : DefaultTask() {
         val jarToClassesMap = mutableMapOf<String, Set<String>>()
 
         configurations.forEach { configuration ->
-            analyzeConfiguration(configuration, classToJarsMap, jarToClassesMap)
+            analyzeConfiguration(configuration, classToJarsMap, jarToClassesMap, jarExceptionsList)
         }
 
         // Find duplicates
@@ -89,7 +94,8 @@ abstract class CheckDuplicateClassesTask : DefaultTask() {
     private fun analyzeConfiguration(
         configuration: Configuration,
         classToJarsMap: MutableMap<String, MutableSet<String>>,
-        jarToClassesMap: MutableMap<String, Set<String>>
+        jarToClassesMap: MutableMap<String, Set<String>>,
+        jarExceptions: List<String>
     ) {
         try {
             val jarFiles = configuration.resolvedConfiguration.files.filter {
@@ -99,6 +105,12 @@ abstract class CheckDuplicateClassesTask : DefaultTask() {
             logger.debug("Analyzing configuration: ${configuration.name} with ${jarFiles.size} JAR files")
 
             jarFiles.forEach { jar ->
+                // Check if this JAR should be skipped due to jar exceptions
+                if (isJarExcepted(jar.name, jarExceptions)) {
+                    logger.debug("Skipping ${jar.name} due to jar exceptions")
+                    return@forEach
+                }
+
                 val classes = extractClassesFromJar(jar)
                 jarToClassesMap[jar.name] = classes
 
@@ -198,6 +210,15 @@ abstract class CheckDuplicateClassesTask : DefaultTask() {
                 logger.lifecycle("    duplicateClassExceptions.add(\"$className\")")
             }
             logger.lifecycle("")
+        }
+    }
+
+    private fun isJarExcepted(jarName: String, jarExceptions: List<String>): Boolean {
+        return jarExceptions.any { exception ->
+            // Support both exact matches and name-without-version matches
+            jarName == exception || jarName.startsWith("$exception-") ||
+            jarName.removeSuffix(".jar") == exception ||
+            jarName.removeSuffix(".jar").substringBefore("-") == exception
         }
     }
 }

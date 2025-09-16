@@ -18,11 +18,15 @@ abstract class ForbiddenPackagesTask : DefaultTask() {
     @get:Input
     abstract val exceptionPrefixes: ListProperty<String>
 
+    @get:Input
+    abstract val jarExceptions: ListProperty<String>
+
     init {
         description = "Checks JAR dependencies for forbidden packages and classes"
         group = "verification"
         forbiddenPrefixes.convention(emptyList())
         exceptionPrefixes.convention(emptyList())
+        jarExceptions.convention(emptyList())
     }
     
     @TaskAction
@@ -30,6 +34,7 @@ abstract class ForbiddenPackagesTask : DefaultTask() {
         val project = project
         val prefixes = forbiddenPrefixes.get()
         val exceptions = exceptionPrefixes.get()
+        val jarExceptionsList = jarExceptions.get()
         val allForbiddenClasses = mutableSetOf<String>()
         val allForbiddenPackages = mutableSetOf<String>()
         val dependenciesWithForbidden = mutableMapOf<String, Set<String>>()
@@ -50,7 +55,7 @@ abstract class ForbiddenPackagesTask : DefaultTask() {
         }
 
         configurations.forEach { configuration ->
-            val (forbiddenClasses, forbiddenPackages, jarForbiddenMap) = listJarsInConfiguration(configuration, prefixes, exceptions)
+            val (forbiddenClasses, forbiddenPackages, jarForbiddenMap) = listJarsInConfiguration(configuration, prefixes, exceptions, jarExceptionsList)
             allForbiddenClasses.addAll(forbiddenClasses)
             allForbiddenPackages.addAll(forbiddenPackages)
 
@@ -74,7 +79,7 @@ abstract class ForbiddenPackagesTask : DefaultTask() {
         }
     }
     
-    private fun listJarsInConfiguration(configuration: Configuration, forbiddenPrefixes: List<String>, exceptionPrefixes: List<String>): Triple<Set<String>, Set<String>, Map<String, Set<String>>> {
+    private fun listJarsInConfiguration(configuration: Configuration, forbiddenPrefixes: List<String>, exceptionPrefixes: List<String>, jarExceptions: List<String>): Triple<Set<String>, Set<String>, Map<String, Set<String>>> {
         val configForbiddenClasses = mutableSetOf<String>()
         val configForbiddenPackages = mutableSetOf<String>()
         val jarForbiddenMap = mutableMapOf<String, Set<String>>()
@@ -90,6 +95,12 @@ abstract class ForbiddenPackagesTask : DefaultTask() {
                 jarFiles.sortedBy { it.name }.forEach { jar ->
                     val sizeInKB = jar.length() / 1024
                     logger.debug("  ${jar.name} (${sizeInKB} KB) - Path: ${jar.absolutePath}")
+
+                    // Check if this JAR should be skipped due to jar exceptions
+                    if (isJarExcepted(jar.name, jarExceptions)) {
+                        logger.debug("    Skipping ${jar.name} due to jar exceptions")
+                        return@forEach
+                    }
 
                     // Extract classes and packages from JAR
                     val (jarForbiddenClasses, jarForbiddenPackages) = analyzeJarContents(jar, forbiddenPrefixes, exceptionPrefixes)
@@ -233,6 +244,15 @@ abstract class ForbiddenPackagesTask : DefaultTask() {
             if (forbiddenClasses.isNotEmpty()) {
                 logger.info("Forbidden classes (${forbiddenClasses.size} total): ${forbiddenClasses.sorted().joinToString(", ")}")
             }
+        }
+    }
+
+    private fun isJarExcepted(jarName: String, jarExceptions: List<String>): Boolean {
+        return jarExceptions.any { exception ->
+            // Support both exact matches and name-without-version matches
+            jarName == exception || jarName.startsWith("$exception-") ||
+            jarName.removeSuffix(".jar") == exception ||
+            jarName.removeSuffix(".jar").substringBefore("-") == exception
         }
     }
 }

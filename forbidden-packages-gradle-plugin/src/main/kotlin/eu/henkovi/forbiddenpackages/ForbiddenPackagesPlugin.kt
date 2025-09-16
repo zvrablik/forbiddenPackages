@@ -10,15 +10,18 @@ class ForbiddenPackagesPlugin : Plugin<Project> {
         project.tasks.register("checkForbiddenPackages", ForbiddenPackagesTask::class.java) { task ->
             task.forbiddenPrefixes.set(extension.forbiddenPrefixes)
             task.exceptionPrefixes.set(extension.exceptionPrefixes)
+            task.jarExceptions.set(extension.jarExceptions)
         }
 
         project.tasks.register("checkForbiddenReferences", ForbiddenReferencesTask::class.java) { task ->
             task.forbiddenPrefixes.set(extension.forbiddenPrefixes)
             task.exceptionPrefixes.set(extension.exceptionPrefixes)
+            task.jarExceptions.set(extension.jarExceptions)
         }
 
         project.tasks.register("checkDuplicateClasses", CheckDuplicateClassesTask::class.java) { task ->
             task.duplicateClassExceptions.set(extension.duplicateClassExceptions)
+            task.jarExceptions.set(extension.jarExceptions)
         }
 
         project.logger.info("Forbidden Packages Plugin applied to project: ${project.name}")
