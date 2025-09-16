@@ -11,13 +11,25 @@ class ForbiddenPackagesChecker {
         forbiddenPrefixes: List<String>,
         exceptionPrefixes: List<String>,
         jarExceptions: List<String>,
+        checkJavaEE: Boolean,
         verbose: Boolean
     ) {
         println("Analyzing JAR files in directory: ${directory.absolutePath}")
 
-        if (forbiddenPrefixes.isEmpty()) {
-            println("No forbidden prefixes specified. Use -f/--forbidden-prefix to specify prefixes to check.")
+        // Combine configured prefixes with JavaEE packages if checkJavaEE is true
+        val allForbiddenPrefixes = if (checkJavaEE) {
+            (forbiddenPrefixes + JavaEEPackages.getJavaEEPackages()).distinct()
+        } else {
+            forbiddenPrefixes
+        }
+
+        if (allForbiddenPrefixes.isEmpty()) {
+            println("No forbidden prefixes specified. Use -f/--forbidden-prefix to specify prefixes to check, or use --check-javaee to check JavaEE packages.")
             return
+        }
+
+        if (checkJavaEE) {
+            println("JavaEE checking enabled - added ${JavaEEPackages.getJavaEEPackages().size} JavaEE package prefixes")
         }
 
         val jarFiles = directory.listFiles { file ->
@@ -51,7 +63,7 @@ class ForbiddenPackagesChecker {
             }
 
             val (jarForbiddenClasses, jarForbiddenPackages) = analyzeJarContents(
-                jarFile, forbiddenPrefixes, exceptionPrefixes, verbose
+                jarFile, allForbiddenPrefixes, exceptionPrefixes, verbose
             )
 
             allForbiddenClasses.addAll(jarForbiddenClasses)
@@ -65,7 +77,7 @@ class ForbiddenPackagesChecker {
         // Report results
         if (allForbiddenClasses.isNotEmpty() || allForbiddenPackages.isNotEmpty()) {
             println("❌ FORBIDDEN PACKAGES VIOLATION DETECTED")
-            println("Forbidden prefixes: ${forbiddenPrefixes.joinToString(", ")}")
+            println("Forbidden prefixes: ${allForbiddenPrefixes.joinToString(", ")}")
 
             if (exceptionPrefixes.isNotEmpty()) {
                 println("Exception prefixes: ${exceptionPrefixes.joinToString(", ")}")

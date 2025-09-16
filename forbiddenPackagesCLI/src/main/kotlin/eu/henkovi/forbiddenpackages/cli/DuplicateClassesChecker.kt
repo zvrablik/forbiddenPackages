@@ -10,9 +10,14 @@ class DuplicateClassesChecker {
         directory: File,
         classExceptions: List<String>,
         jarExceptions: List<String>,
+        checkJavaEE: Boolean,
         verbose: Boolean
     ) {
         println("Analyzing JAR files for duplicate classes in directory: ${directory.absolutePath}")
+
+        if (checkJavaEE && verbose) {
+            println("Note: --check-javaee flag has no effect on duplicate class checking")
+        }
 
         // Default exceptions for common duplicate classes
         val defaultExceptions = listOf(

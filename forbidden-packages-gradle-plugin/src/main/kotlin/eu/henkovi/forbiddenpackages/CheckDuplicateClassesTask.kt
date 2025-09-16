@@ -4,6 +4,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.TaskAction
 import java.io.File
@@ -17,11 +18,15 @@ abstract class CheckDuplicateClassesTask : DefaultTask() {
     @get:Input
     abstract val jarExceptions: ListProperty<String>
 
+    @get:Input
+    abstract val checkJavaEE: Property<Boolean>
+
     init {
         description = "Checks for duplicate classes across different JAR files"
         group = "verification"
         duplicateClassExceptions.convention(emptyList())
         jarExceptions.convention(emptyList())
+        checkJavaEE.convention(false)
     }
 
     @TaskAction

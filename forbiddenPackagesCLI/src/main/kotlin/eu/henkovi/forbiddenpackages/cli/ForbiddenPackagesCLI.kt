@@ -30,6 +30,9 @@ class CheckForbiddenPackages : CliktCommand(
     private val jarExceptions by option("-j", "--jar-exception", help = "JAR file to exclude from checks")
         .multiple()
 
+    private val checkJavaEE by option("--check-javaee", help = "Automatically add all JavaEE 8 packages to forbidden prefixes")
+        .flag()
+
     private val verbose by option("-v", "--verbose", help = "Enable verbose output")
         .flag()
 
@@ -40,6 +43,7 @@ class CheckForbiddenPackages : CliktCommand(
             forbiddenPrefixes = forbiddenPrefixes,
             exceptionPrefixes = exceptionPrefixes,
             jarExceptions = jarExceptions,
+            checkJavaEE = checkJavaEE,
             verbose = verbose
         )
     }
@@ -59,6 +63,9 @@ class CheckDuplicateClasses : CliktCommand(
     private val jarExceptions by option("-j", "--jar-exception", help = "JAR file to exclude from checks")
         .multiple()
 
+    private val checkJavaEE by option("--check-javaee", help = "For consistency with other commands (no effect on duplicate class checking)")
+        .flag()
+
     private val verbose by option("-v", "--verbose", help = "Enable verbose output")
         .flag()
 
@@ -68,6 +75,7 @@ class CheckDuplicateClasses : CliktCommand(
             directory = directory,
             classExceptions = classExceptions,
             jarExceptions = jarExceptions,
+            checkJavaEE = checkJavaEE,
             verbose = verbose
         )
     }
@@ -90,6 +98,9 @@ class CheckForbiddenReferences : CliktCommand(
     private val jarExceptions by option("-j", "--jar-exception", help = "JAR file to exclude from checks")
         .multiple()
 
+    private val checkJavaEE by option("--check-javaee", help = "Automatically add all JavaEE 8 packages to forbidden prefixes")
+        .flag()
+
     private val verbose by option("-v", "--verbose", help = "Enable verbose output")
         .flag()
 
@@ -100,6 +111,7 @@ class CheckForbiddenReferences : CliktCommand(
             forbiddenPrefixes = forbiddenPrefixes,
             exceptionPrefixes = exceptionPrefixes,
             jarExceptions = jarExceptions,
+            checkJavaEE = checkJavaEE,
             verbose = verbose
         )
     }

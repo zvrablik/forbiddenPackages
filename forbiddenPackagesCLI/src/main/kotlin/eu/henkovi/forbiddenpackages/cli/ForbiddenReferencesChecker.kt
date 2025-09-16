@@ -12,13 +12,25 @@ class ForbiddenReferencesChecker {
         forbiddenPrefixes: List<String>,
         exceptionPrefixes: List<String>,
         jarExceptions: List<String>,
+        checkJavaEE: Boolean,
         verbose: Boolean
     ) {
         println("Analyzing bytecode references for forbidden packages in directory: ${directory.absolutePath}")
 
-        if (forbiddenPrefixes.isEmpty()) {
-            println("No forbidden prefixes specified. Use -f/--forbidden-prefix to specify prefixes to check.")
+        // Combine configured prefixes with JavaEE packages if checkJavaEE is true
+        val allForbiddenPrefixes = if (checkJavaEE) {
+            (forbiddenPrefixes + JavaEEPackages.getJavaEEPackages()).distinct()
+        } else {
+            forbiddenPrefixes
+        }
+
+        if (allForbiddenPrefixes.isEmpty()) {
+            println("No forbidden prefixes specified. Use -f/--forbidden-prefix to specify prefixes to check, or use --check-javaee to check JavaEE packages.")
             return
+        }
+
+        if (checkJavaEE) {
+            println("JavaEE checking enabled - added ${JavaEEPackages.getJavaEEPackages().size} JavaEE package prefixes")
         }
 
         val jarFiles = directory.listFiles { file ->
@@ -50,14 +62,14 @@ class ForbiddenReferencesChecker {
                 return@forEach
             }
 
-            val jarViolations = analyzeJarBytecode(jarFile, forbiddenPrefixes, exceptionPrefixes, violationDetails, verbose)
+            val jarViolations = analyzeJarBytecode(jarFile, allForbiddenPrefixes, exceptionPrefixes, violationDetails, verbose)
             if (jarViolations.isNotEmpty()) {
                 allViolations[jarFile.name] = jarViolations
             }
         }
 
         if (allViolations.isNotEmpty()) {
-            logViolationSummary(forbiddenPrefixes, exceptionPrefixes, allViolations, violationDetails, verbose)
+            logViolationSummary(allForbiddenPrefixes, exceptionPrefixes, allViolations, violationDetails, verbose)
             System.err.println("❌ Build failed: Found forbidden package references in ${allViolations.values.sumOf { it.size }} classes across ${allViolations.size} JAR files.")
             exitProcess(1)
         } else {

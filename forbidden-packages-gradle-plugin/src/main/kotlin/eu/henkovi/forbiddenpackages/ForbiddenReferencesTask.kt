@@ -4,6 +4,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.artifacts.Configuration
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.TaskAction
 import java.io.File
@@ -21,22 +22,38 @@ abstract class ForbiddenReferencesTask : DefaultTask() {
     @get:Input
     abstract val jarExceptions: ListProperty<String>
 
+    @get:Input
+    abstract val checkJavaEE: Property<Boolean>
+
     init {
         description = "Analyzes bytecode to find actual usage of forbidden packages in class references and imports"
         group = "verification"
         forbiddenPrefixes.convention(emptyList())
         exceptionPrefixes.convention(emptyList())
         jarExceptions.convention(emptyList())
+        checkJavaEE.convention(false)
     }
 
     @TaskAction
     fun execute() {
         val project = project
-        val prefixes = forbiddenPrefixes.get()
+        val configuredPrefixes = forbiddenPrefixes.get()
+        val shouldCheckJavaEE = checkJavaEE.get()
+
+        // Combine configured prefixes with JavaEE packages if checkJavaEE is true
+        val prefixes = if (shouldCheckJavaEE) {
+            (configuredPrefixes + JavaEEPackages.getJavaEEPackages()).distinct()
+        } else {
+            configuredPrefixes
+        }
+
         val exceptions = exceptionPrefixes.get()
         val jarExceptionsList = jarExceptions.get()
 
         logger.lifecycle("Analyzing bytecode references for forbidden packages in project: ${project.name}")
+        if (shouldCheckJavaEE) {
+            logger.debug("JavaEE checking enabled - added ${JavaEEPackages.getJavaEEPackages().size} JavaEE package prefixes")
+        }
 
         if (prefixes.isEmpty()) {
             logger.info("No forbidden prefixes configured. Task completed successfully.")
