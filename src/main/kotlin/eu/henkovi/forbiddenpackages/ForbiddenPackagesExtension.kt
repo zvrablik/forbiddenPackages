@@ -6,10 +6,12 @@ abstract class ForbiddenPackagesExtension {
     abstract val forbiddenPackages: ListProperty<String>
     abstract val forbiddenPrefixes: ListProperty<String>
     abstract val exceptionPrefixes: ListProperty<String>
+    abstract val duplicateClassExceptions: ListProperty<String>
 
     init {
         forbiddenPackages.convention(emptyList())
         forbiddenPrefixes.convention(emptyList())
         exceptionPrefixes.convention(emptyList())
+        duplicateClassExceptions.convention(emptyList())
     }
 }
