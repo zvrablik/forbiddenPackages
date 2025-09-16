@@ -260,7 +260,7 @@ abstract class ForbiddenReferencesTask : DefaultTask() {
         if (logger.isInfoEnabled) {
             logger.info("Complete violation details:")
             violationDetails.forEach { (className, refs) ->
-                logger.info("  $className references: ${refs.sorted().joinToString(", ")}")
+                logger.info("  $className → ${refs.sorted().joinToString(", ")}")
             }
         }
     }

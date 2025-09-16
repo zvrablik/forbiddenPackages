@@ -12,7 +12,7 @@ class ForbiddenPackagesPlugin : Plugin<Project> {
             task.exceptionPrefixes.set(extension.exceptionPrefixes)
         }
 
-        project.tasks.register("forbiddenReferences", ForbiddenReferencesTask::class.java) { task ->
+        project.tasks.register("checkForbiddenReferences", ForbiddenReferencesTask::class.java) { task ->
             task.forbiddenPrefixes.set(extension.forbiddenPrefixes)
             task.exceptionPrefixes.set(extension.exceptionPrefixes)
         }

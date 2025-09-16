@@ -164,24 +164,20 @@ abstract class ForbiddenPackagesTask : DefaultTask() {
                     }
                 }
 
-                // Log detailed package and class information at info level
                 if (logger.isInfoEnabled) {
                     if (packages.isNotEmpty()) {
-                        logger.info("    Packages in ${jarFile.name}:")
+                        logger.debug("    Packages in ${jarFile.name}:")
                         packages.sorted().forEach { pkg ->
-                            logger.info("      $pkg")
+                            logger.debug("      $pkg")
                         }
                     }
 
                     if (classes.isNotEmpty()) {
-                        logger.info("    Classes in ${jarFile.name}:")
-                        classes.sorted().forEach { cls ->
-                            logger.info("      $cls")
-                        }
+                        logger.debug("    Classes in ${jarFile.name}: ${classes.sorted().joinToString(", ")}")
                     }
 
                     if (packages.isEmpty() && classes.isEmpty()) {
-                        logger.info("    No Java classes found in ${jarFile.name}")
+                        logger.debug("    No Java classes found in ${jarFile.name}")
                     }
                 }
             }
@@ -231,17 +227,11 @@ abstract class ForbiddenPackagesTask : DefaultTask() {
         // Detailed lists at info level
         if (logger.isInfoEnabled) {
             if (forbiddenPackages.isNotEmpty()) {
-                logger.info("Forbidden packages (${forbiddenPackages.size} total):")
-                forbiddenPackages.sorted().forEach { pkg ->
-                    logger.info("  $pkg")
-                }
+                logger.info("Forbidden packages (${forbiddenPackages.size} total): ${forbiddenPackages.sorted().joinToString(", ")}")
             }
 
             if (forbiddenClasses.isNotEmpty()) {
-                logger.info("Forbidden classes (${forbiddenClasses.size} total):")
-                forbiddenClasses.sorted().forEach { cls ->
-                    logger.info("  $cls")
-                }
+                logger.info("Forbidden classes (${forbiddenClasses.size} total): ${forbiddenClasses.sorted().joinToString(", ")}")
             }
         }
     }
