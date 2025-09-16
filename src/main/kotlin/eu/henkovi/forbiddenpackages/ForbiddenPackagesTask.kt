@@ -164,16 +164,16 @@ abstract class ForbiddenPackagesTask : DefaultTask() {
                     }
                 }
 
-                if (logger.isInfoEnabled) {
+                if (logger.isDebugEnabled) {
                     if (packages.isNotEmpty()) {
-                        logger.debug("    Packages in ${jarFile.name}:")
+                        logger.debug("    All packages in ${jarFile.name}:")
                         packages.sorted().forEach { pkg ->
                             logger.debug("      $pkg")
                         }
                     }
 
                     if (classes.isNotEmpty()) {
-                        logger.debug("    Classes in ${jarFile.name}: ${classes.sorted().joinToString(", ")}")
+                        logger.debug("    All classes in ${jarFile.name}: ${classes.sorted().joinToString(", ")}")
                     }
 
                     if (packages.isEmpty() && classes.isEmpty()) {
@@ -217,12 +217,12 @@ abstract class ForbiddenPackagesTask : DefaultTask() {
             logger.warn("Dependencies containing forbidden packages/classes:")
             dependenciesWithForbidden.forEach { (jar, forbidden) ->
                 logger.warn("  - ${jar}: ${forbidden.size} violations")
-                logger.info("    Violations in ${jar}: ${forbidden.sorted().take(5).joinToString(", ")}${if (forbidden.size > 5) "..." else ""}")
+                logger.info("    Violations in ${jar}: ${forbidden.sorted().take(10).joinToString(", ")}${if (forbidden.size > 10) "..." else ""}")
             }
         }
 
         // Summary counts at warn level
-        logger.warn("Found ${forbiddenPackages.size} forbidden packages and ${forbiddenClasses.size} forbidden classes! Run gradlew with --info to get more details.")
+        logger.warn("Found ${forbiddenPackages.size} forbidden packages and ${forbiddenClasses.size} forbidden classes! Run gradlew with --info or --debug to get more details.")
 
         // Detailed lists at info level
         if (logger.isInfoEnabled) {
