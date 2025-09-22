@@ -1,5 +1,6 @@
 package eu.henkovi.forbiddenpackages.cli
 
+import eu.henkovi.forbiddenpackages.JavaEEPackages
 import java.io.File
 import java.util.jar.JarFile
 import java.io.InputStream

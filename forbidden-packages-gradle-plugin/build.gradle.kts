@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "eu.henkovi"
-version = "0.0.3"
+version = "0.0.4"
 
 repositories {
     gradlePluginPortal()
@@ -15,6 +15,7 @@ repositories {
 dependencies {
     implementation(kotlin("stdlib"))
     implementation(gradleApi())
+    implementation(project(":forbiddenPackages"))
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.9.3")
     testImplementation("org.gradle:gradle-tooling-api:7.6")

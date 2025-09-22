@@ -8,7 +8,7 @@ This is a multi-project build containing a Gradle plugin and CLI application for
 
 **Plugin ID**: `eu.henkovi.forbiddenpackages`
 **Group**: `eu.henkovi`
-**Version**: `0.0.3`
+**Version**: `0.0.4`
 
 ## Project Structure
 

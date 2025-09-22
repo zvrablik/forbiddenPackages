@@ -1,7 +1,8 @@
 package eu.henkovi.forbiddenpackages.cli
 
+import eu.henkovi.forbiddenpackages.ForbiddenPackagesAnalyzer
+import eu.henkovi.forbiddenpackages.JavaEEPackages
 import java.io.File
-import java.util.jar.JarFile
 import kotlin.system.exitProcess
 
 class ForbiddenPackagesChecker {
@@ -16,7 +17,13 @@ class ForbiddenPackagesChecker {
     ) {
         println("Analyzing JAR files in directory: ${directory.absolutePath}")
 
-        // Combine configured prefixes with JavaEE packages if checkJavaEE is true
+        val config = ForbiddenPackagesAnalyzer.AnalysisConfig(
+            forbiddenPrefixes = forbiddenPrefixes,
+            exceptionPrefixes = exceptionPrefixes,
+            jarExceptions = jarExceptions,
+            checkJavaEE = checkJavaEE
+        )
+
         val allForbiddenPrefixes = if (checkJavaEE) {
             (forbiddenPrefixes + JavaEEPackages.getJavaEEPackages()).distinct()
         } else {
@@ -50,162 +57,79 @@ class ForbiddenPackagesChecker {
             println()
         }
 
-        val allForbiddenClasses = mutableSetOf<String>()
-        val allForbiddenPackages = mutableSetOf<String>()
-        val dependenciesWithForbidden = mutableMapOf<String, Set<String>>()
-
-        jarFiles.forEach { jarFile ->
-            if (isJarExcepted(jarFile.name, jarExceptions)) {
-                if (verbose) {
-                    println("Skipping ${jarFile.name} due to jar exceptions")
-                }
-                return@forEach
-            }
-
-            val (jarForbiddenClasses, jarForbiddenPackages) = analyzeJarContents(
-                jarFile, allForbiddenPrefixes, exceptionPrefixes, verbose
-            )
-
-            allForbiddenClasses.addAll(jarForbiddenClasses)
-            allForbiddenPackages.addAll(jarForbiddenPackages)
-
-            if (jarForbiddenClasses.isNotEmpty() || jarForbiddenPackages.isNotEmpty()) {
-                dependenciesWithForbidden[jarFile.name] = jarForbiddenClasses + jarForbiddenPackages
-            }
-        }
-
-        // Report results
-        if (allForbiddenClasses.isNotEmpty() || allForbiddenPackages.isNotEmpty()) {
-            println("❌ FORBIDDEN PACKAGES VIOLATION DETECTED")
-            println("Forbidden prefixes: ${allForbiddenPrefixes.joinToString(", ")}")
-
-            if (exceptionPrefixes.isNotEmpty()) {
-                println("Exception prefixes: ${exceptionPrefixes.joinToString(", ")}")
-            }
-
-            if (dependenciesWithForbidden.isNotEmpty()) {
-                println("\nJAR files containing forbidden packages/classes:")
-                dependenciesWithForbidden.forEach { (jar, forbidden) ->
-                    println("  - $jar: ${forbidden.size} violations")
-                    if (verbose) {
-                        println("    Violations: ${forbidden.sorted().take(10).joinToString(", ")}${if (forbidden.size > 10) "..." else ""}")
-                    }
-                }
-            }
-
-            println("\nSummary:")
-            println("  Forbidden packages: ${allForbiddenPackages.size}")
-            println("  Forbidden classes: ${allForbiddenClasses.size}")
-
-            if (verbose) {
-                if (allForbiddenPackages.isNotEmpty()) {
-                    println("\nForbidden packages found:")
-                    allForbiddenPackages.sorted().forEach { pkg ->
-                        println("  $pkg")
-                    }
-                }
-
-                if (allForbiddenClasses.isNotEmpty()) {
-                    println("\nForbidden classes found:")
-                    allForbiddenClasses.sorted().take(20).forEach { cls ->
-                        println("  $cls")
-                    }
-                    if (allForbiddenClasses.size > 20) {
-                        println("  ... and ${allForbiddenClasses.size - 20} more classes")
-                    }
-                }
-            }
-
-            exitProcess(1)
-        } else {
-            println("✅ No forbidden packages or classes found.")
-        }
-    }
-
-    private fun analyzeJarContents(
-        jarFile: File,
-        forbiddenPrefixes: List<String>,
-        exceptionPrefixes: List<String>,
-        verbose: Boolean
-    ): Pair<Set<String>, Set<String>> {
-        val jarForbiddenClasses = mutableSetOf<String>()
-        val jarForbiddenPackages = mutableSetOf<String>()
+        val analyzer = ForbiddenPackagesAnalyzer()
 
         try {
-            JarFile(jarFile).use { jar ->
-                val packages = mutableSetOf<String>()
-                val classes = mutableSetOf<String>()
+            val result = analyzer.analyzeJarFiles(jarFiles, config)
 
-                jar.entries().asSequence().forEach { entry ->
-                    if (!entry.isDirectory) {
-                        val entryName = entry.name
+            if (verbose) {
+                println("Analysis completed: ${result.analyzedJarCount} JARs analyzed, ${result.skippedJarCount} JARs skipped")
 
-                        // Process class files
-                        if (entryName.endsWith(".class") && !entryName.contains("$")) {
-                            val className = entryName.removeSuffix(".class").replace('/', '.')
-                            classes.add(className)
+                // Show individual JAR analysis results
+                jarFiles.forEach { jarFile ->
+                    if (config.jarExceptions.any { exception ->
+                        jarFile.name == exception || jarFile.name.startsWith("$exception-") ||
+                        jarFile.name.removeSuffix(".jar") == exception ||
+                        jarFile.name.removeSuffix(".jar").substringBefore("-") == exception
+                    }) {
+                        println("Skipped ${jarFile.name} due to jar exceptions")
+                    } else {
+                        println("Analyzed ${jarFile.name}")
+                    }
+                }
+                println()
+            }
 
-                            if (isForbiddenButNotException(className, forbiddenPrefixes, exceptionPrefixes)) {
-                                jarForbiddenClasses.add(className)
-                            }
+            // Report results
+            if (result.hasViolations) {
+                println("❌ FORBIDDEN PACKAGES VIOLATION DETECTED")
+                println("Forbidden prefixes: ${allForbiddenPrefixes.joinToString(", ")}")
 
-                            val packageName = className.substringBeforeLast('.', "")
-                            if (packageName.isNotEmpty()) {
-                                packages.add(packageName)
+                if (config.exceptionPrefixes.isNotEmpty()) {
+                    println("Exception prefixes: ${config.exceptionPrefixes.joinToString(", ")}")
+                }
 
-                                if (isForbiddenButNotException(packageName, forbiddenPrefixes, exceptionPrefixes)) {
-                                    jarForbiddenPackages.add(packageName)
-                                }
-                            }
-                        }
-
-                        // Also collect packages from directory structure
-                        val pathParts = entryName.split('/')
-                        if (pathParts.size > 1) {
-                            for (i in 1 until pathParts.size) {
-                                val packagePath = pathParts.subList(0, i).joinToString(".")
-                                if (packagePath.isNotEmpty() && packagePath.all { it.isLetter() || it == '.' }) {
-                                    packages.add(packagePath)
-
-                                    if (isForbiddenButNotException(packagePath, forbiddenPrefixes, exceptionPrefixes)) {
-                                        jarForbiddenPackages.add(packagePath)
-                                    }
-                                }
-                            }
+                if (result.dependenciesWithForbidden.isNotEmpty()) {
+                    println("\nJAR files containing forbidden packages/classes:")
+                    result.dependenciesWithForbidden.forEach { (jar, forbidden) ->
+                        println("  - $jar: ${forbidden.size} violations")
+                        if (verbose) {
+                            println("    Violations: ${forbidden.sorted().take(10).joinToString(", ")}${if (forbidden.size > 10) "..." else ""}")
                         }
                     }
                 }
 
-                if (verbose && (packages.isNotEmpty() || classes.isNotEmpty())) {
-                    println("Analyzed ${jarFile.name}: ${classes.size} classes in ${packages.size} packages")
+                println("\nSummary:")
+                println("  Forbidden packages: ${result.forbiddenPackages.size}")
+                println("  Forbidden classes: ${result.forbiddenClasses.size}")
+
+                if (verbose) {
+                    if (result.forbiddenPackages.isNotEmpty()) {
+                        println("\nForbidden packages found:")
+                        result.forbiddenPackages.sorted().forEach { pkg ->
+                            println("  $pkg")
+                        }
+                    }
+
+                    if (result.forbiddenClasses.isNotEmpty()) {
+                        println("\nForbidden classes found:")
+                        result.forbiddenClasses.sorted().take(20).forEach { cls ->
+                            println("  $cls")
+                        }
+                        if (result.forbiddenClasses.size > 20) {
+                            println("  ... and ${result.forbiddenClasses.size - 20} more classes")
+                        }
+                    }
                 }
+
+                exitProcess(1)
+            } else {
+                println("✅ No forbidden packages or classes found.")
             }
-        } catch (e: Exception) {
-            System.err.println("Error reading JAR contents from ${jarFile.name}: ${e.message}")
-        }
-
-        return Pair(jarForbiddenClasses, jarForbiddenPackages)
-    }
-
-    private fun isForbiddenButNotException(
-        item: String,
-        forbiddenPrefixes: List<String>,
-        exceptionPrefixes: List<String>
-    ): Boolean {
-        val isForbidden = forbiddenPrefixes.any { prefix -> item.startsWith(prefix) }
-        if (!isForbidden) {
-            return false
-        }
-
-        val isException = exceptionPrefixes.any { prefix -> item.startsWith(prefix) }
-        return !isException
-    }
-
-    private fun isJarExcepted(jarName: String, jarExceptions: List<String>): Boolean {
-        return jarExceptions.any { exception ->
-            jarName == exception || jarName.startsWith("$exception-") ||
-            jarName.removeSuffix(".jar") == exception ||
-            jarName.removeSuffix(".jar").substringBefore("-") == exception
+        } catch (e: RuntimeException) {
+            System.err.println("Error during analysis: ${e.message}")
+            exitProcess(1)
         }
     }
+
 }

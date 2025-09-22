@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "eu.henkovi"
-version = "0.0.3"
+version = "0.0.4"
 
 repositories {
     mavenCentral()
@@ -12,6 +12,7 @@ repositories {
 
 dependencies {
     implementation(kotlin("stdlib"))
+    implementation(project(":forbiddenPackages"))
     implementation("com.github.ajalt.clikt:clikt:4.2.1")
 
     testImplementation("org.junit.jupiter:junit-jupiter:5.9.3")
