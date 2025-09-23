@@ -1,9 +1,8 @@
 package eu.henkovi.forbiddenpackages.cli
 
+import eu.henkovi.forbiddenpackages.ForbiddenReferencesAnalyzer
 import eu.henkovi.forbiddenpackages.JavaEEPackages
 import java.io.File
-import java.util.jar.JarFile
-import java.io.InputStream
 import kotlin.system.exitProcess
 
 class ForbiddenReferencesChecker {
@@ -18,7 +17,13 @@ class ForbiddenReferencesChecker {
     ) {
         println("Analyzing bytecode references for forbidden packages in directory: ${directory.absolutePath}")
 
-        // Combine configured prefixes with JavaEE packages if checkJavaEE is true
+        val config = ForbiddenReferencesAnalyzer.AnalysisConfig(
+            forbiddenPrefixes = forbiddenPrefixes,
+            exceptionPrefixes = exceptionPrefixes,
+            jarExceptions = jarExceptions,
+            checkJavaEE = checkJavaEE
+        )
+
         val allForbiddenPrefixes = if (checkJavaEE) {
             (forbiddenPrefixes + JavaEEPackages.getJavaEEPackages()).distinct()
         } else {
@@ -52,141 +57,64 @@ class ForbiddenReferencesChecker {
             println()
         }
 
-        val allViolations = mutableMapOf<String, MutableSet<String>>() // jar -> set of violating classes
-        val violationDetails = mutableMapOf<String, MutableSet<String>>() // class -> set of forbidden references
-
-        jarFiles.forEach { jarFile ->
-            if (isJarExcepted(jarFile.name, jarExceptions)) {
-                if (verbose) {
-                    println("Skipping ${jarFile.name} due to jar exceptions")
-                }
-                return@forEach
-            }
-
-            val jarViolations = analyzeJarBytecode(jarFile, allForbiddenPrefixes, exceptionPrefixes, violationDetails, verbose)
-            if (jarViolations.isNotEmpty()) {
-                allViolations[jarFile.name] = jarViolations
-            }
-        }
-
-        if (allViolations.isNotEmpty()) {
-            logViolationSummary(allForbiddenPrefixes, exceptionPrefixes, allViolations, violationDetails, verbose)
-            System.err.println("❌ Build failed: Found forbidden package references in ${allViolations.values.sumOf { it.size }} classes across ${allViolations.size} JAR files.")
-            exitProcess(1)
-        } else {
-            println("✅ No forbidden package references found in bytecode.")
-        }
-    }
-
-    private fun analyzeJarBytecode(
-        jarFile: File,
-        forbiddenPrefixes: List<String>,
-        exceptionPrefixes: List<String>,
-        violationDetails: MutableMap<String, MutableSet<String>>,
-        verbose: Boolean
-    ): MutableSet<String> {
-        val jarViolations = mutableSetOf<String>()
+        val analyzer = ForbiddenReferencesAnalyzer()
 
         try {
-            JarFile(jarFile).use { jar ->
-                val classEntries = jar.entries().asSequence()
-                    .filter { !it.isDirectory && it.name.endsWith(".class") && !it.name.contains("$") }
-                    .toList()
+            val result = analyzer.analyzeJarFiles(jarFiles, config)
 
-                if (verbose) {
-                    println("Analyzing ${classEntries.size} classes in ${jarFile.name}")
-                }
+            if (verbose) {
+                println("Analysis completed: ${result.analyzedJarCount} JARs analyzed, ${result.skippedJarCount} JARs skipped")
 
-                classEntries.forEach { entry ->
-                    val className = entry.name.removeSuffix(".class").replace('/', '.')
-
-                    try {
-                        jar.getInputStream(entry).use { inputStream ->
-                            val references = extractClassReferences(inputStream)
-                            val forbiddenRefs = references.filter { ref ->
-                                isForbiddenButNotException(ref, forbiddenPrefixes, exceptionPrefixes)
-                            }.toSet()
-
-                            if (forbiddenRefs.isNotEmpty()) {
-                                jarViolations.add(className)
-                                violationDetails.computeIfAbsent(className) { mutableSetOf() }.addAll(forbiddenRefs)
-
-                                if (verbose) {
-                                    println("  $className → ${forbiddenRefs.take(3).joinToString(", ")}${if (forbiddenRefs.size > 3) "..." else ""}")
-                                }
-                            }
-                        }
-                    } catch (e: Exception) {
-                        if (verbose) {
-                            System.err.println("Error analyzing class $className in ${jarFile.name}: ${e.message}")
-                        }
+                // Show individual JAR analysis results
+                jarFiles.forEach { jarFile ->
+                    if (config.jarExceptions.any { exception ->
+                        jarFile.name == exception || jarFile.name.startsWith("$exception-") ||
+                        jarFile.name.removeSuffix(".jar") == exception ||
+                        jarFile.name.removeSuffix(".jar").substringBefore("-") == exception
+                    }) {
+                        println("Skipped ${jarFile.name} due to jar exceptions")
+                    } else {
+                        val violatingClasses = result.jarViolations[jarFile.name]?.size ?: 0
+                        println("Analyzed ${jarFile.name}: ${violatingClasses} violating classes")
                     }
                 }
+                println()
             }
-        } catch (e: Exception) {
-            System.err.println("Error reading JAR ${jarFile.name}: ${e.message}")
-        }
 
-        return jarViolations
+            if (result.hasViolations) {
+                logViolationSummary(config, result, verbose)
+                System.err.println("❌ Build failed: Found forbidden package references in ${result.totalViolatingClasses} classes across ${result.totalJarsWithViolations} JAR files.")
+                exitProcess(1)
+            } else {
+                println("✅ No forbidden package references found in bytecode.")
+            }
+        } catch (e: RuntimeException) {
+            System.err.println("Error during analysis: ${e.message}")
+            exitProcess(1)
+        }
     }
 
-    private fun extractClassReferences(inputStream: InputStream): Set<String> {
-        val references = mutableSetOf<String>()
-
-        try {
-            val bytes = inputStream.readBytes()
-
-            // Simple bytecode analysis - look for class references in the constant pool
-            // This is a simplified approach that looks for class name patterns
-            val content = String(bytes, Charsets.ISO_8859_1)
-
-            // Look for patterns that match Java class names (package.Class format)
-            val classNameRegex = Regex("[a-z][a-zA-Z0-9_]*(?:\\.[a-z][a-zA-Z0-9_]*)*\\.[A-Z][a-zA-Z0-9_]*")
-            val matches = classNameRegex.findAll(content)
-
-            matches.forEach { match ->
-                val className = match.value
-                // Extract package name from class name
-                val packageName = className.substringBeforeLast('.', "")
-                if (packageName.isNotEmpty()) {
-                    references.add(packageName)
-                }
-            }
-
-            // Also look for package references directly
-            val packageRegex = Regex("[a-z][a-zA-Z0-9_]*(?:\\.[a-z][a-zA-Z0-9_]*)+")
-            val packageMatches = packageRegex.findAll(content)
-
-            packageMatches.forEach { match ->
-                val packageName = match.value
-                if (packageName.contains('.') && packageName.all { it.isLetterOrDigit() || it == '.' || it == '_' }) {
-                    references.add(packageName)
-                }
-            }
-
-        } catch (e: Exception) {
-            // Ignore errors in bytecode analysis
-        }
-
-        return references
-    }
 
     private fun logViolationSummary(
-        forbiddenPrefixes: List<String>,
-        exceptionPrefixes: List<String>,
-        allViolations: Map<String, Set<String>>,
-        violationDetails: Map<String, Set<String>>,
+        config: ForbiddenReferencesAnalyzer.AnalysisConfig,
+        result: ForbiddenReferencesAnalyzer.AnalysisResult,
         verbose: Boolean
     ) {
-        println("\n❌ FORBIDDEN PACKAGE REFERENCES VIOLATION DETECTED")
-        println("Forbidden prefixes: ${forbiddenPrefixes.joinToString(", ")}")
+        val allForbiddenPrefixes = if (config.checkJavaEE) {
+            (config.forbiddenPrefixes + JavaEEPackages.getJavaEEPackages()).distinct()
+        } else {
+            config.forbiddenPrefixes
+        }
 
-        if (exceptionPrefixes.isNotEmpty()) {
-            println("Exception prefixes: ${exceptionPrefixes.joinToString(", ")}")
+        println("\n❌ FORBIDDEN PACKAGE REFERENCES VIOLATION DETECTED")
+        println("Forbidden prefixes: ${allForbiddenPrefixes.joinToString(", ")}")
+
+        if (config.exceptionPrefixes.isNotEmpty()) {
+            println("Exception prefixes: ${config.exceptionPrefixes.joinToString(", ")}")
         }
 
         println("\nJAR files containing forbidden references:")
-        allViolations.forEach { (jar, violatingClasses) ->
+        result.jarViolations.forEach { (jar, violatingClasses) ->
             println("  - $jar: ${violatingClasses.size} violating classes")
 
             if (verbose) {
@@ -194,7 +122,7 @@ class ForbiddenReferencesChecker {
                 val classesToShow = sortedClasses.take(10)
 
                 classesToShow.forEach { className ->
-                    val refs = violationDetails[className] ?: emptySet()
+                    val refs = result.violationDetails[className] ?: emptySet()
                     val refsText = if (refs.size <= 3) refs.joinToString(", ")
                                   else "${refs.take(3).joinToString(", ")}... (+${refs.size - 3} more)"
                     println("    $className → $refsText")
@@ -207,12 +135,12 @@ class ForbiddenReferencesChecker {
         }
 
         println("\n📊 Summary:")
-        println("  Total violating classes: ${allViolations.values.sumOf { it.size }}")
-        println("  JAR files affected: ${allViolations.size}")
+        println("  Total violating classes: ${result.totalViolatingClasses}")
+        println("  JAR files affected: ${result.totalJarsWithViolations}")
 
         if (verbose) {
             println("\n🔍 Complete violation details:")
-            violationDetails.toList().sortedBy { it.first }.forEach { (className, refs) ->
+            result.violationDetails.toList().sortedBy { it.first }.forEach { (className, refs) ->
                 println("  $className → ${refs.sorted().joinToString(", ")}")
             }
         } else {
@@ -220,25 +148,4 @@ class ForbiddenReferencesChecker {
         }
     }
 
-    private fun isForbiddenButNotException(
-        item: String,
-        forbiddenPrefixes: List<String>,
-        exceptionPrefixes: List<String>
-    ): Boolean {
-        val isForbidden = forbiddenPrefixes.any { prefix -> item.startsWith(prefix) }
-        if (!isForbidden) {
-            return false
-        }
-
-        val isException = exceptionPrefixes.any { prefix -> item.startsWith(prefix) }
-        return !isException
-    }
-
-    private fun isJarExcepted(jarName: String, jarExceptions: List<String>): Boolean {
-        return jarExceptions.any { exception ->
-            jarName == exception || jarName.startsWith("$exception-") ||
-            jarName.removeSuffix(".jar") == exception ||
-            jarName.removeSuffix(".jar").substringBefore("-") == exception
-        }
-    }
 }
