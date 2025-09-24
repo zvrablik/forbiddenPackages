@@ -5,6 +5,7 @@ import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.file
+import eu.henkovi.forbiddenpackages.ClassDependencyAnalyzer
 import java.io.File
 import kotlin.system.exitProcess
 
@@ -32,32 +33,27 @@ class JarFilePackagesOverviewCommand : CliktCommand(
                 echo("Found ${jarFiles.size} JAR file(s) to analyze")
             }
 
-            val jarScanner = JarScanner(verbose)
-            val classAnalyzer = ClassDependencyAnalyzer(verbose)
+            val classAnalyzer = ClassDependencyAnalyzer()
             val csvWriter = CsvWriter()
 
-            val jarFileClasses = mutableListOf<JarClassInfo>()
-            val classDependencies = mutableListOf<ClassDependencyInfo>()
-
-            jarFiles.forEach { jarFile ->
-                if (verbose) {
-                    echo("Analyzing ${jarFile.name}...")
-                }
-
-                val classes = jarScanner.scanJarForClasses(jarFile)
-                jarFileClasses.addAll(classes)
-
-                val dependencies = classAnalyzer.analyzeClassDependencies(jarFile)
-                classDependencies.addAll(dependencies)
+            if (verbose) {
+                echo("Analyzing ${jarFiles.size} JAR files...")
             }
 
+            val config = ClassDependencyAnalyzer.AnalysisConfig(
+                jarExceptions = emptyList(),
+                includeInternalReferences = true
+            )
+
+            val analysisResult = classAnalyzer.analyzeJarFiles(jarFiles, config)
+
             val outputDir = File(".")
-            csvWriter.writeJarFileClasses(jarFileClasses, File(outputDir, "jarFileClasses.csv"))
-            csvWriter.writeClassDependencies(classDependencies, File(outputDir, "classDependencies.csv"))
+            csvWriter.writeJarFileClasses(analysisResult.classInfo, File(outputDir, "jarFileClasses.csv"))
+            csvWriter.writeClassDependencies(analysisResult.dependencies, File(outputDir, "classDependencies.csv"))
 
             echo("Analysis complete!")
-            echo("Generated jarFileClasses.csv with ${jarFileClasses.size} entries")
-            echo("Generated classDependencies.csv with ${classDependencies.size} entries")
+            echo("Generated jarFileClasses.csv with ${analysisResult.classInfo.size} entries")
+            echo("Generated classDependencies.csv with ${analysisResult.dependencies.size} entries")
 
         } catch (e: Exception) {
             echo("Error: ${e.message}", err = true)

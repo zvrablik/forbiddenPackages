@@ -1,11 +1,12 @@
 package eu.henkovi.jarpackages
 
+import eu.henkovi.forbiddenpackages.ClassDependencyAnalyzer
 import java.io.File
 import java.io.FileWriter
 
 class CsvWriter {
 
-    fun writeJarFileClasses(jarFileClasses: List<JarClassInfo>, outputFile: File) {
+    fun writeJarFileClasses(jarFileClasses: List<ClassDependencyAnalyzer.JarClassInfo>, outputFile: File) {
         FileWriter(outputFile).use { writer ->
             writer.write("jar_file,class_name\n")
 
@@ -15,7 +16,7 @@ class CsvWriter {
         }
     }
 
-    fun writeClassDependencies(classDependencies: List<ClassDependencyInfo>, outputFile: File) {
+    fun writeClassDependencies(classDependencies: List<ClassDependencyAnalyzer.ClassDependencyInfo>, outputFile: File) {
         FileWriter(outputFile).use { writer ->
             writer.write("jar_file,class_name,referenced_class\n")
 
