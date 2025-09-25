@@ -13,7 +13,7 @@ abstract class JarAnalyzerBase {
      * Checks if a JAR file should be skipped due to jar exceptions.
      * This method supports both exact matches and name-without-version matches.
      */
-    protected fun isJarExcepted(jarName: String, jarExceptions: List<String>): Boolean {
+    protected open fun isJarExcepted(jarName: String, jarExceptions: List<String>): Boolean {
         return jarExceptions.any { exception ->
             // Support both exact matches and name-without-version matches
             jarName == exception || jarName.startsWith("$exception-") ||
@@ -26,7 +26,7 @@ abstract class JarAnalyzerBase {
      * Checks if an item (class or package) is forbidden but not an exception.
      * This method is used across multiple analyzers for consistent filtering logic.
      */
-    protected fun isForbiddenButNotException(
+    protected open fun isForbiddenButNotException(
         item: String,
         forbiddenPrefixes: List<String>,
         exceptionPrefixes: List<String>
@@ -48,7 +48,7 @@ abstract class JarAnalyzerBase {
      * Safely executes a JAR file operation with proper error handling.
      * This method provides consistent error handling patterns across analyzers.
      */
-    protected fun <T> withJarFile(jarFile: File, operation: (JarFile) -> T): T {
+    protected open fun <T> withJarFile(jarFile: File, operation: (JarFile) -> T): T {
         return try {
             JarFile(jarFile).use(operation)
         } catch (e: Exception) {
@@ -59,7 +59,7 @@ abstract class JarAnalyzerBase {
     /**
      * Checks if a file name represents a class file (excluding inner classes).
      */
-    protected fun isClassFile(fileName: String): Boolean {
+    protected open fun isClassFile(fileName: String): Boolean {
         return fileName.endsWith(".class") && !fileName.contains("$")
     }
 
@@ -67,7 +67,7 @@ abstract class JarAnalyzerBase {
      * Converts a file path to a class name.
      * Example: "com/example/MyClass.class" -> "com.example.MyClass"
      */
-    protected fun convertPathToClassName(path: String): String {
+    protected open fun convertPathToClassName(path: String): String {
         return path.removeSuffix(".class").replace('/', '.')
     }
 
@@ -75,7 +75,7 @@ abstract class JarAnalyzerBase {
      * Extracts all class names from a JAR file using the common pattern.
      * This method provides the shared logic for class extraction.
      */
-    protected fun extractClassNamesFromJar(jarFile: File): Set<String> {
+    protected open fun extractClassNamesFromJar(jarFile: File): Set<String> {
         return withJarFile(jarFile) { jar ->
             jar.entries().asSequence()
                 .filter { !it.isDirectory && isClassFile(it.name) }
@@ -88,7 +88,7 @@ abstract class JarAnalyzerBase {
      * Combines forbidden prefixes with JavaEE packages if requested.
      * This provides consistent JavaEE integration across analyzers.
      */
-    protected fun combineForbiddenPrefixes(
+    protected open fun combineForbiddenPrefixes(
         forbiddenPrefixes: List<String>,
         includeJavaEE: Boolean
     ): List<String> {
