@@ -7,6 +7,8 @@ import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.file
 import eu.henkovi.forbiddenpackages.ClassDependencyAnalyzer
 import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import kotlin.system.exitProcess
 
 class JarFilePackagesOverviewCommand : CliktCommand(
@@ -48,12 +50,13 @@ class JarFilePackagesOverviewCommand : CliktCommand(
             val analysisResult = classAnalyzer.analyzeJarFiles(jarFiles, config)
 
             val outputDir = File(".")
-            csvWriter.writeJarFileClasses(analysisResult.classInfo, File(outputDir, "jarFileClasses.csv"))
-            csvWriter.writeClassDependencies(analysisResult.dependencies, File(outputDir, "classDependencies.csv"))
+            val timestamp = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"))
+            csvWriter.writeJarFileClasses(analysisResult.classInfo, File(outputDir, "jarFileClasses_$timestamp.csv"))
+            csvWriter.writeClassDependencies(analysisResult.dependencies, File(outputDir, "classDependencies_$timestamp.csv"))
 
             echo("Analysis complete!")
-            echo("Generated jarFileClasses.csv with ${analysisResult.classInfo.size} entries")
-            echo("Generated classDependencies.csv with ${analysisResult.dependencies.size} entries")
+            echo("Generated jarFileClasses_$timestamp.csv with ${analysisResult.classInfo.size} entries")
+            echo("Generated classDependencies_$timestamp.csv with ${analysisResult.dependencies.size} entries")
 
         } catch (e: Exception) {
             echo("Error: ${e.message}", err = true)

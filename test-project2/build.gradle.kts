@@ -4,7 +4,7 @@ plugins {
 
 buildscript {
     dependencies {
-        classpath("eu.henkovi:forbiddenPackages:0.0.2")
+        classpath("eu.henkovi:forbidden-packages-gradle-plugin:0.0.4")
     }
     repositories {
         mavenLocal()

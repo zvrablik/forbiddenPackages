@@ -1,5 +1,7 @@
-.gradle
-.idea
-*.out
 .claude
+.idea
+.gradle
+#gradle build
 build
+*.orig
+*.out
